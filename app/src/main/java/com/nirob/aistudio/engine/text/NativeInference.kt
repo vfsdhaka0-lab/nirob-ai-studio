@@ -6,7 +6,7 @@ object NativeInference {
     }
 
     external fun nativeVersion(): String
-    external fun nativeLoad(fileDescriptor: Int): String
+    external fun nativeLoad(modelPath: String): String
     external fun nativeGenerate(prompt: String, maxTokens: Int): String
     external fun nativeUnload()
 }
