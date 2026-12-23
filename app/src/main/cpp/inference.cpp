@@ -26,17 +26,25 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeVersion(JNIEnv *env, j
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_nirob_aistudio_engine_text_NativeInference_nativeLoad(JNIEnv *env, jobject, jint fileDescriptor) {
+Java_com_nirob_aistudio_engine_text_NativeInference_nativeLoad(JNIEnv *env, jobject, jstring modelPathString) {
     std::lock_guard<std::mutex> lock(g_mutex);
     release_model();
-    char path[64];
-    std::snprintf(path, sizeof(path), "/proc/self/fd/%d", fileDescriptor);
+
+    const char *modelPath = env->GetStringUTFChars(modelPathString, nullptr);
+    if (modelPath == nullptr) {
+        return env->NewStringUTF("Could not read the prepared model path.");
+    }
+
     llama_backend_init();
     llama_model_params modelParams = llama_model_default_params();
-    g_model = llama_model_load_from_file(path, modelParams);
+    g_model = llama_model_load_from_file(modelPath, modelParams);
+    env->ReleaseStringUTFChars(modelPathString, modelPath);
+
     if (!g_model) {
-        return env->NewStringUTF("Could not load GGUF model. Check available RAM and file access.");
+        LOGE("llama_model_load_from_file returned null for the app-private model file");
+        return env->NewStringUTF("llama.cpp could not load the model from app storage. Check free RAM and model compatibility.");
     }
+
     llama_context_params contextParams = llama_context_default_params();
     contextParams.n_ctx = 2048;
     contextParams.n_batch = 256;
@@ -44,8 +52,9 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeLoad(JNIEnv *env, jobj
     contextParams.n_threads_batch = 4;
     g_context = llama_init_from_model(g_model, contextParams);
     if (!g_context) {
+        LOGE("Model weights opened, but context creation failed");
         release_model();
-        return env->NewStringUTF("Model loaded but context creation failed. Try closing other apps.");
+        return env->NewStringUTF("Model file opened, but AI memory setup failed. Close other apps and try again.");
     }
     g_vocab = llama_model_get_vocab(g_model);
     return env->NewStringUTF("MODEL_LOADED");
