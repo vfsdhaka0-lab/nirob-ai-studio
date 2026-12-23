@@ -1,0 +1,126 @@
+#include <jni.h>
+#include <android/log.h>
+#include <string>
+#include <vector>
+#include <mutex>
+#include <chrono>
+#include <cstdio>
+#include "llama.h"
+
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "NirobAI", __VA_ARGS__)
+
+static llama_model *g_model = nullptr;
+static llama_context *g_context = nullptr;
+static const llama_vocab *g_vocab = nullptr;
+static std::mutex g_mutex;
+
+static void release_model() {
+    if (g_context) { llama_free(g_context); g_context = nullptr; }
+    if (g_model) { llama_model_free(g_model); g_model = nullptr; }
+    g_vocab = nullptr;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_nirob_aistudio_engine_text_NativeInference_nativeVersion(JNIEnv *env, jobject) {
+    return env->NewStringUTF(llama_version());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_nirob_aistudio_engine_text_NativeInference_nativeLoad(JNIEnv *env, jobject, jint fileDescriptor) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    release_model();
+    char path[64];
+    std::snprintf(path, sizeof(path), "/proc/self/fd/%d", fileDescriptor);
+    llama_backend_init();
+    llama_model_params modelParams = llama_model_default_params();
+    modelParams.use_mmap = true;
+    g_model = llama_model_load_from_file(path, modelParams);
+    if (!g_model) {
+        return env->NewStringUTF("Could not load GGUF model. Check available RAM and file access.");
+    }
+    llama_context_params contextParams = llama_context_default_params();
+    contextParams.n_ctx = 2048;
+    contextParams.n_batch = 256;
+    contextParams.n_threads = 4;
+    contextParams.n_threads_batch = 4;
+    g_context = llama_init_from_model(g_model, contextParams);
+    if (!g_context) {
+        release_model();
+        return env->NewStringUTF("Model loaded but context creation failed. Try closing other apps.");
+    }
+    g_vocab = llama_model_get_vocab(g_model);
+    return env->NewStringUTF("MODEL_LOADED");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_nirob_aistudio_engine_text_NativeInference_nativeGenerate(
+    JNIEnv *env, jobject, jstring promptString, jint maxTokens) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (!g_model || !g_context || !g_vocab) {
+        return env->NewStringUTF("ERROR: Load a model first.");
+    }
+    const char *rawPrompt = env->GetStringUTFChars(promptString, nullptr);
+    std::string prompt = "<|im_start|>user\n" + std::string(rawPrompt) +
+                         "<|im_end|>\n<|im_start|>assistant\n";
+    env->ReleaseStringUTFChars(promptString, rawPrompt);
+
+    std::vector<llama_token> tokens(prompt.size() + 16);
+    int32_t tokenCount = llama_tokenize(g_vocab, prompt.c_str(),
+        static_cast<int32_t>(prompt.size()), tokens.data(),
+        static_cast<int32_t>(tokens.size()), true, true);
+    if (tokenCount < 0) {
+        tokens.resize(static_cast<size_t>(-tokenCount));
+        tokenCount = llama_tokenize(g_vocab, prompt.c_str(),
+            static_cast<int32_t>(prompt.size()), tokens.data(),
+            static_cast<int32_t>(tokens.size()), true, true);
+    }
+    if (tokenCount <= 0) return env->NewStringUTF("ERROR: Prompt tokenization failed.");
+    tokens.resize(static_cast<size_t>(tokenCount));
+    if (tokens.size() >= llama_n_ctx(g_context) - 8) {
+        return env->NewStringUTF("ERROR: Prompt is too long for the 2048-token context.");
+    }
+
+    llama_memory_clear(llama_get_memory(g_context), true);
+    llama_sampler *sampler = llama_sampler_init_chain(llama_sampler_chain_default_params());
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.9f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+
+    llama_batch batch = llama_batch_get_one(tokens.data(), static_cast<int32_t>(tokens.size()));
+    if (llama_decode(g_context, batch) != 0) {
+        llama_sampler_free(sampler);
+        return env->NewStringUTF("ERROR: Prompt evaluation failed.");
+    }
+
+    std::string output;
+    std::vector<char> piece(4096);
+    const auto started = std::chrono::steady_clock::now();
+    int generated = 0;
+    for (int i = 0; i < maxTokens; ++i) {
+        llama_token token = llama_sampler_sample(sampler, g_context, -1);
+        llama_sampler_accept(sampler, token);
+        if (llama_vocab_is_eog(g_vocab, token)) break;
+        int length = llama_token_to_piece(g_vocab, token, piece.data(),
+                                          static_cast<int32_t>(piece.size()), 0, true);
+        if (length > 0) output.append(piece.data(), static_cast<size_t>(length));
+        generated++;
+        llama_token next = token;
+        batch = llama_batch_get_one(&next, 1);
+        if (llama_decode(g_context, batch) != 0) break;
+    }
+    const auto ended = std::chrono::steady_clock::now();
+    const double seconds = std::chrono::duration<double>(ended - started).count();
+    const double speed = seconds > 0.0 ? generated / seconds : 0.0;
+    llama_sampler_free(sampler);
+    char footer[96];
+    std::snprintf(footer, sizeof(footer), "\n\n[Generated %d tokens • %.2f tokens/sec]", generated, speed);
+    output += footer;
+    return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nirob_aistudio_engine_text_NativeInference_nativeUnload(JNIEnv *, jobject) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    release_model();
+}
