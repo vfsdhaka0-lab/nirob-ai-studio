@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +32,7 @@ private val StudioAccent = Color(0xFFFFB45C)
 private val StudioMuted = Color(0xFF9AA8BD)
 
 @Composable
-fun DeviceInfoScreen(profile: DeviceProfile) {
+fun DeviceInfoScreen(profile: DeviceProfile, onOpenModelCheck: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = StudioBackground
@@ -105,14 +107,22 @@ fun DeviceInfoScreen(profile: DeviceProfile) {
                 }
             }
 
+            Button(
+                onClick = onOpenModelCheck,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = StudioAccent, contentColor = Color(0xFF24170A))
+            ) {
+                Text("OPEN LOCAL MODEL CHECK")
+            }
+
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "NEXT MILESTONE  •  LOCAL MODEL BENCHMARK",
+                text = "NEXT MILESTONE  •  CONNECT LOCAL INFERENCE ENGINE",
                 color = StudioAccent,
                 style = MaterialTheme.typography.labelMedium
             )
             Text(
-                text = "We will test a small quantized language model before attempting image or video generation.",
+                text = "First verify a local GGUF model file, then connect and benchmark the on-device inference engine.",
                 color = StudioMuted,
                 style = MaterialTheme.typography.bodyMedium
             )
