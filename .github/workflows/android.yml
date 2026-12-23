@@ -23,15 +23,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK and NDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            platforms;android-36
-            build-tools;36.0.0
-            ndk;29.0.13113456
-            cmake;3.31.6
+
+      - name: Install Android platform, NDK and CMake
+        run: |
+          sdkmanager "platform-tools"
+          sdkmanager "platforms;android-36"
+          sdkmanager "build-tools;36.0.0"
+          sdkmanager "ndk;29.0.13113456"
+          sdkmanager "cmake;3.31.6"
 
       - name: Restore fixed Android debug keystore
         run: |
