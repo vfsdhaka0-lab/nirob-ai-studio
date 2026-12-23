@@ -1,4 +1,4 @@
-name: NIROB AI STUDIO Android Build
+name: NIROB AI STUDIO Android Build 0.4
 
 on:
   push:
