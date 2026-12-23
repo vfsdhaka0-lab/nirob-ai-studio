@@ -1,6 +1,9 @@
 name: NIROB AI STUDIO Android Build
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
