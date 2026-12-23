@@ -97,9 +97,10 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeGenerate(
 
     llama_memory_clear(llama_get_memory(g_context), true);
     llama_sampler *sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.9f, 1));
-    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_penalties(64, 1.12f, 0.0f, 0.0f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(30));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.85f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.55f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     llama_batch batch = llama_batch_get_one(tokens.data(), static_cast<int32_t>(tokens.size()));

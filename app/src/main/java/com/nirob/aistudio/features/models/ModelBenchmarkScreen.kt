@@ -63,7 +63,7 @@ fun ModelBenchmarkScreen(onBack: () -> Unit) {
     var isReady by remember { mutableStateOf(false) }
     var prompt by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
-    var maxTokens by remember { mutableStateOf(192f) }
+    var maxTokens by remember { mutableStateOf(384f) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
 
     DisposableEffect(session) {
@@ -113,7 +113,7 @@ fun ModelBenchmarkScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("NIROB AI STUDIO", color = Color.White, style = MaterialTheme.typography.headlineMedium)
-            Text("BUILD 0.4  •  OFFLINE AI ASSISTANT", color = ModelAccent, style = MaterialTheme.typography.labelMedium)
+            Text("BUILD 0.5  •  OFFLINE AI ASSISTANT", color = ModelAccent, style = MaterialTheme.typography.labelMedium)
             Text("Your private on-device assistant", color = Color.White, style = MaterialTheme.typography.titleLarge)
             Text(
                 "Chat in Bangla or English. Conversation context stays on this phone; no external AI API is used.",
@@ -205,10 +205,17 @@ fun ModelBenchmarkScreen(onBack: () -> Unit) {
                                 prompt = ""
                                 val formatted = buildString {
                                     append("<|im_start|>system\n")
-                                    append("You are NIROB AI, a helpful, accurate and friendly assistant. ")
-                                    append("Reply naturally in the language used by the user, Bangla or English. ")
-                                    append("For Bangla, use clear and natural বাংলা. Do not repeat the question. ")
-                                    append("If you are unsure, say so honestly.")
+                                    append("You are NIROB AI, a careful and helpful Bangla-English assistant. ")
+                                    append("Always answer in the same language and script as the user's latest message. ")
+                                    append("For Bangla, write fluent, natural, grammatically correct standard বাংলা; ")
+                                    append("never mix random English words into Bangla sentences. ")
+                                    append("Understand the exact request before answering. Be direct and factual. ")
+                                    append("When the user asks for a specific number of points, provide exactly that many ")
+                                    append("complete, distinct numbered points. Give each point a short heading and ")
+                                    append("one or two clear explanatory sentences. Do not invent facts. ")
+                                    append("Do not repeat the question, add a confusing introduction, or stop mid-sentence. ")
+                                    append("Finish the requested structure before adding anything else. ")
+                                    append("If uncertain about a fact, clearly say you are unsure.")
                                     append("<|im_end|>\n")
                                     history.forEach { item ->
                                         append("<|im_start|>${item.role}\n")
