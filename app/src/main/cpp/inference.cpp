@@ -33,7 +33,6 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeLoad(JNIEnv *env, jobj
     std::snprintf(path, sizeof(path), "/proc/self/fd/%d", fileDescriptor);
     llama_backend_init();
     llama_model_params modelParams = llama_model_default_params();
-    modelParams.use_mmap = true;
     g_model = llama_model_load_from_file(path, modelParams);
     if (!g_model) {
         return env->NewStringUTF("Could not load GGUF model. Check available RAM and file access.");
@@ -81,7 +80,7 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeGenerate(
     }
 
     llama_memory_clear(llama_get_memory(g_context), true);
-    llama_sampler *sampler = llama_sampler_init_chain(llama_sampler_chain_default_params());
+    llama_sampler *sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
     llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.9f, 1));
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
