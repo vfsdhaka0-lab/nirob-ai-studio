@@ -1,4 +1,4 @@
-name: NIROB AI STUDIO Android Build 0.4
+name: NIROB AI STUDIO Android Build 0.5
 
 on:
   push:
@@ -23,7 +23,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
+      - name: Cache Android SDK packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/platform-tools
+            /usr/local/lib/android/sdk/platforms/android-36
+            /usr/local/lib/android/sdk/build-tools/36.0.0
+            /usr/local/lib/android/sdk/ndk/29.0.13113456
+            /usr/local/lib/android/sdk/cmake/3.31.6
+          key: android-sdk-${{ runner.os }}-api36-ndk29-cmake3316-v1
+
+      - name: Install missing Android SDK packages
         run: |
           SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
@@ -32,8 +43,18 @@ jobs:
             exit 1
           fi
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
+          PACKAGES=()
+          [ -d "$SDK_ROOT/platform-tools" ] || PACKAGES+=("platform-tools")
+          [ -d "$SDK_ROOT/platforms/android-36" ] || PACKAGES+=("platforms;android-36")
+          [ -d "$SDK_ROOT/build-tools/36.0.0" ] || PACKAGES+=("build-tools;36.0.0")
+          [ -d "$SDK_ROOT/ndk/29.0.13113456" ] || PACKAGES+=("ndk;29.0.13113456")
+          [ -d "$SDK_ROOT/cmake/3.31.6" ] || PACKAGES+=("cmake;3.31.6")
+          if [ "${#PACKAGES[@]}" -gt 0 ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+            "$SDKMANAGER" "${PACKAGES[@]}"
+          else
+            echo "All required Android SDK packages are already cached."
+          fi
 
       - name: Restore fixed Android debug keystore
         run: |
