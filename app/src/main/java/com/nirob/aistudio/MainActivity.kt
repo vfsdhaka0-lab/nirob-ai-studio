@@ -5,9 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.nirob.aistudio.core.device.DeviceProfileReader
 import com.nirob.aistudio.features.device.DeviceInfoScreen
+import com.nirob.aistudio.features.models.ModelBenchmarkScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -28,7 +33,15 @@ class MainActivity : ComponentActivity() {
                     onSurface = Color.White
                 )
             ) {
-                DeviceInfoScreen(profile = profile)
+                var showModelCheck by remember { mutableStateOf(false) }
+                if (showModelCheck) {
+                    ModelBenchmarkScreen(onBack = { showModelCheck = false })
+                } else {
+                    DeviceInfoScreen(
+                        profile = profile,
+                        onOpenModelCheck = { showModelCheck = true }
+                    )
+                }
             }
         }
     }
