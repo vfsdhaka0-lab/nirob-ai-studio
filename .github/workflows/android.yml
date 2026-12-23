@@ -23,6 +23,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools;platforms;android-36;build-tools;36.0.0;ndk;29.0.13113456;cmake;3.31.6'
+
       - name: Restore fixed Android debug keystore
         run: |
           base64 --decode nirob-debug.keystore.base64 > "$RUNNER_TEMP/nirob-debug.keystore"
@@ -36,7 +41,7 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Build signed debug APK
+      - name: Build signed arm64 debug APK
         run: gradle assembleDebug --stacktrace
 
       - name: Upload APK
