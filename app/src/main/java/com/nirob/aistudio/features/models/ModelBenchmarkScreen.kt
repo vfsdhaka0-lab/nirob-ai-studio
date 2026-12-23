@@ -22,11 +22,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +46,8 @@ private val ModelCard = Color(0xFF151D30)
 private val ModelAccent = Color(0xFFFFB45C)
 private val ModelMuted = Color(0xFF9AA8BD)
 
+private data class ChatMessage(val role: String, val content: String)
+
 @Composable
 fun ModelBenchmarkScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -58,8 +62,9 @@ fun ModelBenchmarkScreen(onBack: () -> Unit) {
     var isLoading by remember { mutableStateOf(false) }
     var isReady by remember { mutableStateOf(false) }
     var prompt by remember { mutableStateOf("") }
-    var response by remember { mutableStateOf("") }
     var isGenerating by remember { mutableStateOf(false) }
+    var maxTokens by remember { mutableStateOf(192f) }
+    val messages = remember { mutableStateListOf<ChatMessage>() }
 
     DisposableEffect(session) {
         onDispose { session.close() }
@@ -71,21 +76,19 @@ fun ModelBenchmarkScreen(onBack: () -> Unit) {
         if (uri != null) {
             selectedUri = uri
             isReady = false
-            response = ""
+            messages.clear()
             error = null
             header = null
             fileName = null
             fileSize = null
             try {
                 context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                 )
             } catch (_: Exception) { }
             try {
                 val info = context.contentResolver.query(
-                    uri,
-                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
                     null, null, null
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) {
@@ -110,17 +113,15 @@ fun ModelBenchmarkScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text("NIROB AI STUDIO", color = Color.White, style = MaterialTheme.typography.headlineMedium)
-            Text("BUILD 0.3  •  LOCAL AI INFERENCE", color = ModelAccent, style = MaterialTheme.typography.labelMedium)
-            Text("On-device AI studio", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text("BUILD 0.4  •  OFFLINE AI ASSISTANT", color = ModelAccent, style = MaterialTheme.typography.labelMedium)
+            Text("Your private on-device assistant", color = Color.White, style = MaterialTheme.typography.titleLarge)
             Text(
-                "Load a GGUF model and chat locally. The model stays on your phone; no external AI API is used.",
-                color = ModelMuted,
-                style = MaterialTheme.typography.bodyMedium
+                "Chat in Bangla or English. Conversation context stays on this phone; no external AI API is used.",
+                color = ModelMuted, style = MaterialTheme.typography.bodyMedium
             )
 
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = ModelCard)
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -132,24 +133,26 @@ fun ModelBenchmarkScreen(onBack: () -> Unit) {
                     }
                     error?.let { Text(it, color = Color(0xFFFF8B8B)) }
                     Button(
-                        onClick = { picker.launch(arrayOf("*/*")) },
-                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = ModelAccent, contentColor = Color(0xFF24170A))
                     ) { Text("Choose GGUF model") }
-
                     Button(
                         onClick = {
                             val uri = selectedUri
                             if (uri != null) scope.launch {
                                 isLoading = true
                                 engineStatus = "Loading model. This may take a while..."
-                                val result = session.load(uri)
-                                isReady = result == "MODEL_LOADED"
-                                engineStatus = if (isReady) "Model loaded. Offline chat is ready." else result
-                                isLoading = false
+                                try {
+                                    val result = session.load(uri)
+                                    isReady = result == "MODEL_LOADED"
+                                    engineStatus = if (isReady) "Model loaded. Offline chat is ready." else result
+                                } catch (exception: Exception) {
+                                    isReady = false
+                                    engineStatus = "Model loading failed: ${exception.message ?: "unknown error"}"
+                                } finally { isLoading = false }
                             }
                         },
-                        enabled = selectedUri != null && header != null && !isLoading,
+                        enabled = selectedUri != null && header != null && !isLoading && !isGenerating,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF31415F))
                     ) { Text(if (isLoading) "Loading model..." else "Load model into AI engine") }
@@ -158,38 +161,91 @@ fun ModelBenchmarkScreen(onBack: () -> Unit) {
             }
 
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = ModelCard)
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("LOCAL AI CHAT", color = ModelAccent, style = MaterialTheme.typography.labelLarge)
+                    Text("RESPONSE LENGTH", color = ModelAccent, style = MaterialTheme.typography.labelLarge)
+                    Text("${maxTokens.toInt()} maximum tokens", color = Color.White)
+                    Slider(
+                        value = maxTokens, onValueChange = { maxTokens = it },
+                        valueRange = 64f..512f, steps = 6, enabled = isReady && !isGenerating
+                    )
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("64", color = ModelMuted)
+                        Text("512", color = ModelMuted)
+                    }
+                    Text("LONG-TERM CHAT CONTEXT", color = ModelAccent, style = MaterialTheme.typography.labelLarge)
+                    if (messages.isEmpty()) {
+                        Text("No messages yet. Start a conversation below.", color = ModelMuted)
+                    } else {
+                        messages.forEach { message ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(if (message.role == "user") "YOU" else "NIROB AI",
+                                    color = if (message.role == "user") ModelMuted else ModelAccent,
+                                    style = MaterialTheme.typography.labelSmall)
+                                Text(message.content, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
                     OutlinedTextField(
-                        value = prompt,
-                        onValueChange = { prompt = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = isReady && !isGenerating,
-                        label = { Text("Ask in Bangla or English") },
-                        minLines = 3
+                        value = prompt, onValueChange = { prompt = it },
+                        modifier = Modifier.fillMaxWidth(), enabled = isReady && !isGenerating,
+                        label = { Text("Ask in Bangla or English") }, minLines = 2
                     )
                     Button(
                         onClick = {
                             val question = prompt.trim()
-                            if (question.isNotEmpty()) scope.launch {
+                            if (question.isNotEmpty() && !isGenerating) {
+                                val history = messages.takeLast(8).toList()
+                                messages.add(ChatMessage("user", question))
+                                prompt = ""
+                                val formatted = buildString {
+                                    append("<|im_start|>system\n")
+                                    append("You are NIROB AI, a helpful, accurate and friendly assistant. ")
+                                    append("Reply naturally in the language used by the user, Bangla or English. ")
+                                    append("For Bangla, use clear and natural বাংলা. Do not repeat the question. ")
+                                    append("If you are unsure, say so honestly.")
+                                    append("<|im_end|>\n")
+                                    history.forEach { item ->
+                                        append("<|im_start|>${item.role}\n")
+                                        append(item.content)
+                                        append("<|im_end|>\n")
+                                    }
+                                    append("<|im_start|>user\n")
+                                    append(question)
+                                    append("<|im_end|>\n<|im_start|>assistant\n")
+                                }
                                 isGenerating = true
-                                response = "Generating locally..."
-                                response = session.generate(question)
-                                isGenerating = false
+                                scope.launch {
+                                    try {
+                                        val raw = session.generate(formatted, maxTokens.toInt())
+                                        val clean = raw.replace(Regex("\\n\\n\\[Generated .*?\\]$"), "").trim()
+                                        messages.add(ChatMessage("assistant", clean.ifBlank { "No response was generated." }))
+                                    } catch (exception: Exception) {
+                                        messages.add(ChatMessage("assistant", "Generation failed: ${exception.message ?: "unknown error"}"))
+                                    } finally { isGenerating = false }
+                                }
                             }
                         },
                         enabled = isReady && prompt.isNotBlank() && !isGenerating,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = ModelAccent, contentColor = Color(0xFF24170A))
-                    ) { Text(if (isGenerating) "Generating..." else "Generate response") }
-                    if (response.isNotBlank()) {
-                        Text("MODEL RESPONSE", color = ModelAccent, style = MaterialTheme.typography.labelLarge)
-                        Text(response, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                    ) { Text("Send message") }
+                    if (isGenerating) {
+                        OutlinedButton(
+                            onClick = { session.stopGeneration() }, modifier = Modifier.fillMaxWidth()
+                        ) { Text("Stop generation") }
+                        Text("Generating on your phone...", color = ModelMuted)
                     }
+                    OutlinedButton(
+                        onClick = { if (!isGenerating) messages.clear() },
+                        enabled = messages.isNotEmpty() && !isGenerating,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Clear chat") }
                 }
             }
             OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
@@ -197,9 +253,8 @@ fun ModelBenchmarkScreen(onBack: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                "First-run note: native model loading and generation are experimental on this device. Keep other apps closed. A failed load does not damage the model file.",
-                color = ModelMuted,
-                style = MaterialTheme.typography.bodySmall
+                "Generation runs locally. Longer responses use more time and memory. If the phone becomes hot or unresponsive, stop generation and close other apps.",
+                color = ModelMuted, style = MaterialTheme.typography.bodySmall
             )
         }
     }

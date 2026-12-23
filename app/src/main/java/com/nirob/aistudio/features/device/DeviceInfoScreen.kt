@@ -50,7 +50,7 @@ fun DeviceInfoScreen(profile: DeviceProfile, onOpenModelCheck: () -> Unit) {
                 style = MaterialTheme.typography.headlineMedium
             )
             Text(
-                text = "DEVICE FOUNDATION  •  BUILD 0.1",
+                text = "DEVICE FOUNDATION  •  BUILD 0.4",
                 color = StudioAccent,
                 style = MaterialTheme.typography.labelMedium
             )
@@ -117,12 +117,12 @@ fun DeviceInfoScreen(profile: DeviceProfile, onOpenModelCheck: () -> Unit) {
 
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "NEXT MILESTONE  •  CONNECT LOCAL INFERENCE ENGINE",
+                text = "NEXT MILESTONE  •  EXPAND LOCAL AI STUDIO",
                 color = StudioAccent,
                 style = MaterialTheme.typography.labelMedium
             )
             Text(
-                text = "First verify a local GGUF model file, then connect and benchmark the on-device inference engine.",
+                text = "Local text inference is running. Next: improve the assistant, then evaluate on-device voice and image workflows.",
                 color = StudioMuted,
                 style = MaterialTheme.typography.bodyMedium
             )

@@ -54,13 +54,17 @@ class LocalModelSession(context: Context) {
         }
     }
 
-    suspend fun generate(prompt: String, maxTokens: Int = 192): String =
+    suspend fun generate(formattedConversation: String, maxTokens: Int = 192): String =
         withContext(Dispatchers.Default) {
             if (modelFile?.exists() != true) {
                 return@withContext "Load a model before sending a prompt."
             }
-            NativeInference.nativeGenerate(prompt, maxTokens)
+            NativeInference.nativeGenerate(formattedConversation, maxTokens.coerceIn(32, 1024))
         }
+
+    fun stopGeneration() {
+        NativeInference.nativeStop()
+    }
 
     fun close() {
         closeNativeModel()

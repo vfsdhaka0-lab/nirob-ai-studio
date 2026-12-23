@@ -1,8 +1,10 @@
 #include <jni.h>
 #include <android/log.h>
 #include <string>
+#include <algorithm>
 #include <vector>
 #include <mutex>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include "llama.h"
@@ -13,8 +15,10 @@ static llama_model *g_model = nullptr;
 static llama_context *g_context = nullptr;
 static const llama_vocab *g_vocab = nullptr;
 static std::mutex g_mutex;
+static std::atomic<bool> g_stop_requested(false);
 
 static void release_model() {
+    g_stop_requested.store(true);
     if (g_context) { llama_free(g_context); g_context = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
     g_vocab = nullptr;
@@ -57,6 +61,7 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeLoad(JNIEnv *env, jobj
         return env->NewStringUTF("Model file opened, but AI memory setup failed. Close other apps and try again.");
     }
     g_vocab = llama_model_get_vocab(g_model);
+    g_stop_requested.store(false);
     return env->NewStringUTF("MODEL_LOADED");
 }
 
@@ -67,12 +72,14 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeGenerate(
     if (!g_model || !g_context || !g_vocab) {
         return env->NewStringUTF("ERROR: Load a model first.");
     }
+
+    g_stop_requested.store(false);
     const char *rawPrompt = env->GetStringUTFChars(promptString, nullptr);
-    std::string prompt = "<|im_start|>user\n" + std::string(rawPrompt) +
-                         "<|im_end|>\n<|im_start|>assistant\n";
+    if (rawPrompt == nullptr) return env->NewStringUTF("ERROR: Could not read prompt.");
+    std::string prompt(rawPrompt);
     env->ReleaseStringUTFChars(promptString, rawPrompt);
 
-    std::vector<llama_token> tokens(prompt.size() + 16);
+    std::vector<llama_token> tokens(prompt.size() + 32);
     int32_t tokenCount = llama_tokenize(g_vocab, prompt.c_str(),
         static_cast<int32_t>(prompt.size()), tokens.data(),
         static_cast<int32_t>(tokens.size()), true, true);
@@ -85,7 +92,7 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeGenerate(
     if (tokenCount <= 0) return env->NewStringUTF("ERROR: Prompt tokenization failed.");
     tokens.resize(static_cast<size_t>(tokenCount));
     if (tokens.size() >= llama_n_ctx(g_context) - 8) {
-        return env->NewStringUTF("ERROR: Prompt is too long for the 2048-token context.");
+        return env->NewStringUTF("ERROR: Conversation is too long. Clear the chat and try again.");
     }
 
     llama_memory_clear(llama_get_memory(g_context), true);
@@ -105,7 +112,8 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeGenerate(
     std::vector<char> piece(4096);
     const auto started = std::chrono::steady_clock::now();
     int generated = 0;
-    for (int i = 0; i < maxTokens; ++i) {
+    const int limit = std::max(1, std::min(static_cast<int>(maxTokens), 1024));
+    for (int i = 0; i < limit && !g_stop_requested.load(); ++i) {
         llama_token token = llama_sampler_sample(sampler, g_context, -1);
         llama_sampler_accept(sampler, token);
         if (llama_vocab_is_eog(g_vocab, token)) break;
@@ -121,10 +129,16 @@ Java_com_nirob_aistudio_engine_text_NativeInference_nativeGenerate(
     const double seconds = std::chrono::duration<double>(ended - started).count();
     const double speed = seconds > 0.0 ? generated / seconds : 0.0;
     llama_sampler_free(sampler);
-    char footer[96];
-    std::snprintf(footer, sizeof(footer), "\n\n[Generated %d tokens • %.2f tokens/sec]", generated, speed);
+    char footer[128];
+    std::snprintf(footer, sizeof(footer), "\n\n[Generated %d tokens • %.2f tokens/sec%s]",
+        generated, speed, g_stop_requested.load() ? " • stopped" : "");
     output += footer;
     return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nirob_aistudio_engine_text_NativeInference_nativeStop(JNIEnv *, jobject) {
+    g_stop_requested.store(true);
 }
 
 extern "C" JNIEXPORT void JNICALL
